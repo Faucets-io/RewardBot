@@ -84,39 +84,43 @@ A simulated USDT rewards and booster system for Telegram with daily claims, tier
 - **Note**: Data resets on restart (demo mode). For production, move to database.
 
 ## Testing
-The bot can be tested in Replit's Playground tab after setting webhook on Telegram:
+✅ **Automatic Webhook Setup** - The bot automatically registers its webhook on startup!
 
-1. Get your bot's public URL from Replit
-2. Use Telegram BotFather to set webhook to: `https://your-app.replit.dev/webhooks/telegram/action`
-3. Message the bot to test commands
+### On Replit (Local Testing)
+1. Start the bot (already running at http://0.0.0.0:5000)
+2. Message your bot in Telegram - it responds immediately
+
+### After Publishing
+1. Click "Publish" to get your public URL (https://your-app.replit.dev)
+2. Webhook is **automatically registered** on startup
+3. Message the bot in Telegram - it responds immediately
 
 ## Deployment Options
 
-### Option 1: Replit Publishing (Recommended for Testing)
-1. Click "Publish" in Replit
-2. Choose "Autoscale Deployments" for chat bots
-3. It will generate a public URL
+### 🚀 Replit Publishing (Easiest)
+1. Click "Publish" button in Replit
+2. Select "Autoscale Deployments"
+3. **Done!** Webhook auto-registers on startup
 
-### Option 2: Render.com Deployment
-To deploy on Render:
-
-1. **Create Render account** at render.com
-2. **Create PostgreSQL database** on Render
-3. **Create Web Service**:
-   - Connect your GitHub repo
-   - Set build command: `npm install`
-   - Set start command: `mastra dev`
+### 🌐 Render.com Deployment
+1. Create account at render.com
+2. Create Web Service:
+   - Build: `npm install`
+   - Start: `mastra dev`
    - Port: 5000
-   - Add environment variables (copy from Replit Secrets)
-   - Create and deploy
+   - Environment: Copy all secrets from Replit
+3. **Done!** Webhook auto-registers on startup
 
-4. **Set Telegram Webhook**:
-   ```
-   https://api.telegram.org/bot[YOUR_BOT_TOKEN]/setWebhook?url=https://[YOUR_RENDER_URL]/webhooks/telegram/action
-   ```
+### 💻 Other Platforms (Railway, Heroku, etc.)
+The bot auto-detects public URL from environment variables:
+- **Replit**: `REPLIT_DOMAINS`
+- **Render**: `RENDER_EXTERNAL_URL`
+- **Railway**: `RAILWAY_PUBLIC_DOMAIN`
+- **Heroku**: `HEROKU_APP_NAME`
+- **Custom**: Set `PUBLIC_URL` environment variable
 
-### Option 3: Self-Hosted
-Run with: `npm run dev` then `./scripts/inngest.sh` in another terminal
+### Local Testing
+Run with: `npm run dev` & `./scripts/inngest.sh`
 
 ## Project Structure
 ```

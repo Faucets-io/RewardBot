@@ -67,6 +67,7 @@ import { inngest, inngestServe } from "./inngest";
 import { telegramBotAgent } from "./agents/telegramBotAgent";
 import { telegramBotWorkflow } from "./workflows/telegramBotWorkflow";
 import { registerTelegramTrigger } from "../triggers/telegramTriggers";
+import { setupTelegramWebhook } from "./webhookSetup";
 // ======================================================================
 
 class ProductionPinoLogger extends MastraLogger {
@@ -213,6 +214,12 @@ export const mastra = new Mastra({
           name: "Mastra",
           level: "info",
         }),
+});
+
+// Automatically set up Telegram webhook on startup
+const logger = mastra.getLogger();
+setupTelegramWebhook(logger).catch((err) => {
+  logger?.error("Failed to setup webhook on startup", err);
 });
 
 /*  Sanity check 1: Throw an error if there are more than 1 workflows.  */
