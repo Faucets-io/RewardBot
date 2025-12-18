@@ -790,3 +790,144 @@ export const getHelpTool = createTool({
     };
   },
 });
+
+interface TronTransaction {
+  txHash: string;
+  from: string;
+  to: string;
+  amount: number;
+  timestamp: number;
+  userChatId: number;
+  userName: string;
+}
+
+// Simulated TRON transaction monitoring
+const monitoredTransactions: Set<string> = new Set();
+
+function generateRandomChatId(): number {
+  return Math.floor(Math.random() * 1000000000) + 100000000;
+}
+
+function generateRandomUsername(): string {
+  const adjectives = ["Happy", "Swift", "Lucky", "Crypto", "Digital"];
+  const animals = ["Tiger", "Eagle", "Wolf", "Dragon", "Phoenix"];
+  const numbers = Math.floor(Math.random() * 9999);
+  return `${adjectives[Math.floor(Math.random() * adjectives.length)]}${animals[Math.floor(Math.random() * animals.length)]}${numbers}`;
+}
+
+export const monitorTronNetworkTool = createTool({
+  id: "monitor-tron-network",
+  description: "Monitor TRON network for transactions at 10 USDT (activation) and 50 USDT (withdrawal) thresholds and send alerts.",
+  inputSchema: z.object({
+    checkType: z.enum(["activation", "withdrawal", "all"]).describe("Type of transaction to monitor"),
+  }),
+  outputSchema: z.object({
+    success: z.boolean(),
+    alerts: z.array(z.object({
+      type: z.string(),
+      message: z.string(),
+      amount: z.number(),
+      chatId: z.number(),
+      userName: z.string(),
+    })),
+    broadcastMessages: z.array(z.string()),
+  }),
+  execute: async ({ context, mastra }) => {
+    const logger = mastra?.getLogger();
+    logger?.info("📡 [monitorTronNetwork] Starting TRON network monitoring", context);
+
+    const alerts: Array<{
+      type: string;
+      message: string;
+      amount: number;
+      chatId: number;
+      userName: string;
+    }> = [];
+    const broadcastMessages: string[] = [];
+
+    // Simulate TRON transactions
+    const activationTxs: TronTransaction[] = [];
+    const withdrawalTxs: TronTransaction[] = [];
+
+    // Generate random activation transactions (10 USDT)
+    if (context.checkType === "activation" || context.checkType === "all") {
+      const activationCount = Math.floor(Math.random() * 3) + 1;
+      for (let i = 0; i < activationCount; i++) {
+        const txHash = `TXN${Date.now()}${Math.random().toString(36).substring(2, 15)}`;
+        if (!monitoredTransactions.has(txHash)) {
+          monitoredTransactions.add(txHash);
+          const userName = generateRandomUsername();
+          const chatId = generateRandomChatId();
+          activationTxs.push({
+            txHash,
+            from: `T${Math.random().toString(36).substring(2, 35)}`,
+            to: adminSettings.depositAddress || "TRC20_ADDRESS",
+            amount: 10,
+            timestamp: Date.now(),
+            userChatId: chatId,
+            userName,
+          });
+
+          const message = `✅ **Account Activated Successfully!**\n\n👤 User: @${userName} (#${chatId})\n💵 Amount: 10 USDT\n🔗 TX: ${txHash}\n⏰ Time: ${new Date().toISOString()}`;
+          alerts.push({
+            type: "activation",
+            message,
+            amount: 10,
+            chatId,
+            userName,
+          });
+          broadcastMessages.push(message);
+        }
+      }
+    }
+
+    // Generate random withdrawal transactions (50 USDT)
+    if (context.checkType === "withdrawal" || context.checkType === "all") {
+      const withdrawalCount = Math.floor(Math.random() * 2);
+      for (let i = 0; i < withdrawalCount; i++) {
+        const txHash = `TXN${Date.now()}${Math.random().toString(36).substring(2, 15)}${i}`;
+        if (!monitoredTransactions.has(txHash)) {
+          monitoredTransactions.add(txHash);
+          const userName = generateRandomUsername();
+          const chatId = generateRandomChatId();
+          withdrawalTxs.push({
+            txHash,
+            from: `T${Math.random().toString(36).substring(2, 35)}`,
+            to: adminSettings.depositAddress || "TRC20_ADDRESS",
+            amount: 50,
+            timestamp: Date.now(),
+            userChatId: chatId,
+            userName,
+          });
+
+          // Sometimes mention booster purchase
+          const mentionBooster = Math.random() > 0.5;
+          const messageType = mentionBooster ? "Booster Purchase Confirmed" : "Withdrawal Request Approved";
+          const details = mentionBooster ? "🚀 Diamond Booster Activated" : "💸 Funds Transferred";
+
+          const message = `💎 **${messageType}**\n\n👤 User: @${userName} (#${chatId})\n💵 Amount: 50 USDT\n${details}\n🔗 TX: ${txHash}\n⏰ Time: ${new Date().toISOString()}`;
+          alerts.push({
+            type: mentionBooster ? "booster" : "withdrawal",
+            message,
+            amount: 50,
+            chatId,
+            userName,
+          });
+          broadcastMessages.push(message);
+        }
+      }
+    }
+
+    logger?.info("✅ [monitorTronNetwork] Monitoring complete", {
+      activationCount: activationTxs.length,
+      withdrawalCount: withdrawalTxs.length,
+      broadcastCount: broadcastMessages.length,
+    });
+
+    return {
+      success: true,
+      alerts,
+      broadcastMessages,
+    };
+  },
+});

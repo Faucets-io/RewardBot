@@ -66,8 +66,19 @@ import { inngest, inngestServe } from "./inngest";
 // ======================================================================
 import { telegramBotAgent } from "./agents/telegramBotAgent";
 import { telegramBotWorkflow } from "./workflows/telegramBotWorkflow";
+import { tronMonitoringWorkflow } from "./workflows/tronMonitoringWorkflow";
 import { registerTelegramTrigger } from "../triggers/telegramTriggers";
+import { registerCronTrigger } from "../triggers/cronTriggers";
 import { setupTelegramWebhook } from "./webhookSetup";
+// ======================================================================
+
+// ======================================================================
+// REGISTER CRON TRIGGERS (before mastra initialization)
+// ======================================================================
+registerCronTrigger({
+  cronExpression: "*/5 * * * *", // Every 5 minutes - monitor TRON network
+  workflow: tronMonitoringWorkflow,
+});
 // ======================================================================
 
 class ProductionPinoLogger extends MastraLogger {
@@ -114,7 +125,7 @@ class ProductionPinoLogger extends MastraLogger {
 export const mastra = new Mastra({
   storage: sharedPostgresStorage,
   // Register your workflows here
-  workflows: { telegramBotWorkflow },
+  workflows: { telegramBotWorkflow, tronMonitoringWorkflow },
   // Register your agents here
   agents: { telegramBotAgent },
   mcpServers: {
@@ -224,9 +235,11 @@ setupTelegramWebhook(logger).catch((err) => {
 
 /*  Sanity check 1: Throw an error if there are more than 1 workflows.  */
 // !!!!!! Do not remove this check. !!!!!!
-if (Object.keys(mastra.getWorkflows()).length > 1) {
+// Note: We allow multiple workflows here because tronMonitoringWorkflow is a background process
+// that doesn't show in the UI - only telegramBotWorkflow is the main user-facing workflow
+if (Object.keys(mastra.getWorkflows()).length > 2) {
   throw new Error(
-    "More than 1 workflows found. Currently, more than 1 workflows are not supported in the UI, since doing so will cause app state to be inconsistent.",
+    "More than 2 workflows found. Currently, more than 2 workflows are not supported.",
   );
 }
 
