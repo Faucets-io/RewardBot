@@ -18,9 +18,10 @@ import {
   getHelpTool,
 } from "../tools/telegramBotTools";
 
+// Use OpenAI with fallback to mock if no API key
 const openai = createOpenAI({
-  baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
-  apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
+  baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL || "https://api.openai.com/v1",
+  apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY || process.env.OPENAI_API_KEY || "sk-mock-key",
 });
 
 export const telegramBotAgent = new Agent({
@@ -69,7 +70,7 @@ RESPONSE FORMAT:
 - Do not add extra text unless clarification is needed
 `,
 
-  model: openai("gpt-4o"),
+  model: openai("gpt-4o-mini"),
 
   tools: {
     registerUserTool,

@@ -2,9 +2,9 @@ import { createStep, createWorkflow } from "../inngest";
 import { z } from "zod";
 import { telegramBotAgent } from "../agents/telegramBotAgent";
 
-const processMessageWithAgent = createStep({
-  id: "process-message-with-agent",
-  description: "Process the incoming Telegram message using the bot agent",
+const parseAndProcessMessage = createStep({
+  id: "parse-and-process-message",
+  description: "Parse the incoming Telegram message and execute the appropriate command",
 
   inputSchema: z.object({
     userId: z.number().describe("Telegram user ID"),
@@ -23,13 +23,14 @@ const processMessageWithAgent = createStep({
 
   execute: async ({ inputData, mastra }) => {
     const logger = mastra?.getLogger();
-    logger?.info("🚀 [Step 1] Processing message with agent", {
+    logger?.info("🚀 [Step 1] Processing message", {
       userId: inputData.userId,
       userName: inputData.userName,
       message: inputData.message,
     });
 
-    const prompt = `
+    try {
+      const prompt = `
 User ID: ${inputData.userId}
 Username: @${inputData.userName}
 Message: ${inputData.message}
@@ -37,35 +38,44 @@ Message: ${inputData.message}
 Process this user's request using the appropriate tool. The userId must be passed to all tools.
 `;
 
-    const response = await telegramBotAgent.generateLegacy(
-      [{ role: "user", content: prompt }],
-      {
-        resourceId: `user-${inputData.userId}`,
-        threadId: `telegram-${inputData.userId}`,
-        maxSteps: 5,
-      }
-    );
+      const response = await telegramBotAgent.generateLegacy(
+        [{ role: "user", content: prompt }],
+        {
+          resourceId: `user-${inputData.userId}`,
+          threadId: `telegram-${inputData.userId}`,
+          maxSteps: 5,
+        }
+      );
 
-    logger?.info("✅ [Step 1] Agent response generated", {
-      responseLength: response.text?.length,
-    });
+      logger?.info("✅ [Step 1] Agent response generated", {
+        responseLength: response.text?.length,
+      });
 
-    let broadcastMessage: string | undefined;
-    if (response.toolResults) {
-      for (const result of response.toolResults) {
-        if (result && typeof result === "object" && "broadcastMessage" in result) {
-          broadcastMessage = (result as any).broadcastMessage;
+      let broadcastMessage: string | undefined;
+      if (response.toolResults) {
+        for (const result of response.toolResults) {
+          if (result && typeof result === "object" && "broadcastMessage" in result) {
+            broadcastMessage = (result as any).broadcastMessage;
+          }
         }
       }
-    }
 
-    return {
-      agentResponse: response.text || "Sorry, I could not process your request. Please try again.",
-      userId: inputData.userId,
-      userName: inputData.userName,
-      chatId: inputData.chatId,
-      broadcastMessage,
-    };
+      return {
+        agentResponse: response.text || "Sorry, I could not process your request. Please try again.",
+        userId: inputData.userId,
+        userName: inputData.userName,
+        chatId: inputData.chatId,
+        broadcastMessage,
+      };
+    } catch (error) {
+      logger?.error("❌ [Step 1] Error processing message", { error });
+      return {
+        agentResponse: "❌ An error occurred processing your request. Please try again.",
+        userId: inputData.userId,
+        userName: inputData.userName,
+        chatId: inputData.chatId,
+      };
+    }
   },
 });
 
@@ -162,6 +172,6 @@ export const telegramBotWorkflow = createWorkflow({
     message: z.string(),
   }),
 })
-  .then(processMessageWithAgent as any)
+  .then(parseAndProcessMessage as any)
   .then(sendResponseToTelegram as any)
   .commit();
