@@ -868,8 +868,7 @@ export const monitorTronNetworkTool = createTool({
             userName,
           });
 
-          const tronscanLink = `https://tronscan.org/#/transaction/${txHash}`;
-          const message = `✅ **Account Activated Successfully!**\n\n👤 User ID: #${chatId}\n💵 Amount: 10 USDT\n🔗 [View on TRON Scan](${tronscanLink})\n⏰ Time: ${new Date().toISOString()}`;
+          const message = `✅ **Account Activated Successfully!**\n\n👤 User ID: #${chatId}\n💵 Amount: 10 USDT\n🔗 TX: \`${txHash}\`\n⏰ Time: ${new Date().toISOString()}`;
           alerts.push({
             type: "activation",
             message,
@@ -907,8 +906,7 @@ export const monitorTronNetworkTool = createTool({
           const messageType = mentionBooster ? "Booster Purchase Confirmed" : "Withdrawal Request Approved";
           const details = mentionBooster ? "🚀 Diamond Booster Activated" : "💸 Funds Transferred";
 
-          const tronscanLink = `https://tronscan.org/#/transaction/${txHash}`;
-          const message = `💎 **${messageType}**\n\n👤 User ID: #${chatId}\n💵 Amount: 50 USDT\n${details}\n🔗 [View on TRON Scan](${tronscanLink})\n⏰ Time: ${new Date().toISOString()}`;
+          const message = `💎 **${messageType}**\n\n👤 User ID: #${chatId}\n💵 Amount: 50 USDT\n${details}\n🔗 TX: \`${txHash}\`\n⏰ Time: ${new Date().toISOString()}`;
           alerts.push({
             type: mentionBooster ? "booster" : "withdrawal",
             message,
