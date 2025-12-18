@@ -47,7 +47,9 @@ if (!process.env.TELEGRAM_BOT_TOKEN) {
 export type TriggerInfoTelegramOnNewMessage = {
   type: "telegram/message";
   params: {
+    userId: number;
     userName: string;
+    chatId: number;
     message: string;
   };
   payload: any;
@@ -77,8 +79,10 @@ export function registerTelegramTrigger({
           await handler(mastra, {
             type: triggerType,
             params: {
-              userName: payload.message.from.username,
-              message: payload.message.text,
+              userId: payload.message.from.id,
+              userName: payload.message.from.username || payload.message.from.first_name || "User",
+              chatId: payload.message.chat.id,
+              message: payload.message.text || "",
             },
             payload,
           } as TriggerInfoTelegramOnNewMessage);

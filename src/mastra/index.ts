@@ -64,15 +64,9 @@ import { inngest, inngestServe } from "./inngest";
 // ======================================================================
 // IMPORT YOUR AGENTS AND WORKFLOWS
 // ======================================================================
-// Import your custom agents and workflows here.
-// See src/examples/ directory for complete examples:
-// - src/examples/exampleAgent.ts
-// - src/examples/exampleWorkflow.ts
-// - src/examples/exampleTool.ts
-//
-// Example imports:
-// import { myAgent } from "./agents/myAgent";
-// import { myWorkflow } from "./workflows/myWorkflow";
+import { telegramBotAgent } from "./agents/telegramBotAgent";
+import { telegramBotWorkflow } from "./workflows/telegramBotWorkflow";
+import { registerTelegramTrigger } from "../triggers/telegramTriggers";
 // ======================================================================
 
 class ProductionPinoLogger extends MastraLogger {
@@ -119,9 +113,9 @@ class ProductionPinoLogger extends MastraLogger {
 export const mastra = new Mastra({
   storage: sharedPostgresStorage,
   // Register your workflows here
-  workflows: {},
+  workflows: { telegramBotWorkflow },
   // Register your agents here
-  agents: {},
+  agents: { telegramBotAgent },
   mcpServers: {
     allTools: new MCPServer({
       name: "allTools",
@@ -185,8 +179,28 @@ export const mastra = new Mastra({
         createHandler: async ({ mastra }) => inngestServe({ mastra, inngest }),
       },
 
-      // Add webhook triggers here (see Option 2 above)
-      // Example: ...registerSlackTrigger({ ... })
+      // Telegram bot trigger
+      ...registerTelegramTrigger({
+        triggerType: "telegram/message",
+        handler: async (mastra, triggerInfo) => {
+          const logger = mastra.getLogger();
+          logger?.info("📱 [Telegram Trigger] Received message", triggerInfo.params);
+          
+          const run = await telegramBotWorkflow.createRunAsync();
+          await inngest.send({
+            name: `workflow.${telegramBotWorkflow.id}`,
+            data: {
+              runId: run?.runId,
+              inputData: {
+                userId: triggerInfo.params.userId,
+                userName: triggerInfo.params.userName,
+                chatId: triggerInfo.params.chatId,
+                message: triggerInfo.params.message,
+              },
+            },
+          });
+        },
+      }),
     ],
   },
   logger:
