@@ -688,7 +688,10 @@ interface TronGridResponse {
 
 const USDT_CONTRACT = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t";
 const ACTIVATION_THRESHOLD = 10;
-const WITHDRAWAL_THRESHOLD = 50;
+const BOOSTER_15_THRESHOLD = 15;
+const BOOSTER_30_THRESHOLD = 30;
+const WITHDRAWAL_MIN_THRESHOLD = 50;
+const WITHDRAWAL_MAX_THRESHOLD = 5000;
 const processedTransactions: Set<string> = new Set();
 let lastBlockTimestamp = 0;
 
@@ -723,7 +726,13 @@ async function fetchRecentUSDTTransactions(limit = 200): Promise<TronGridTransac
 
     const validTransactions = data.data.filter((tx) => {
       const amount = parseInt(tx.value) / 1000000;
-      return (amount === ACTIVATION_THRESHOLD || amount === WITHDRAWAL_THRESHOLD) && tx.block_timestamp > lastBlockTimestamp;
+      const isRelevantAmount = 
+        amount === ACTIVATION_THRESHOLD || 
+        amount === BOOSTER_15_THRESHOLD || 
+        amount === BOOSTER_30_THRESHOLD || 
+        (amount >= WITHDRAWAL_MIN_THRESHOLD && amount <= WITHDRAWAL_MAX_THRESHOLD);
+      
+      return isRelevantAmount && tx.block_timestamp > lastBlockTimestamp;
     });
 
     if (validTransactions.length > 0) {
@@ -739,9 +748,9 @@ async function fetchRecentUSDTTransactions(limit = 200): Promise<TronGridTransac
 
 export const monitorTronNetworkTool = createTool({
   id: "monitor-tron-network",
-  description: "Monitor TRON blockchain for real USDT transfers at 10 USDT (activation) and 50 USDT (withdrawal) thresholds and broadcast alerts immediately.",
+  description: "Monitor TRON blockchain for real USDT transfers: 10 USDT (activation), 15/30 USDT (booster), 50-5000 USDT (withdrawal) and broadcast alerts immediately.",
   inputSchema: z.object({
-    checkType: z.enum(["activation", "withdrawal", "all"]).optional().describe("Type of transaction to check"),
+    checkType: z.enum(["activation", "booster", "withdrawal", "all"]).optional().describe("Type of transaction to check"),
   }),
   outputSchema: z.object({
     success: z.boolean(),
@@ -782,24 +791,41 @@ export const monitorTronNetworkTool = createTool({
         alerts.push({
           type: "activation",
           message,
-          amount: 10,
+          amount,
           txHash: tx.transaction_id,
         });
         broadcastMessages.push(message);
         logger?.info("📡 [monitorTronNetwork] Detected 10 USDT activation", { txHash: tx.transaction_id });
-      } else if (amount === WITHDRAWAL_THRESHOLD) {
-        const messageType = Math.random() > 0.3 ? "Booster Purchase Confirmed" : "Withdrawal Request Approved";
-        const details = messageType === "Booster Purchase Confirmed" ? "🚀 Diamond Booster Activated" : "💸 Funds Transferred";
-
-        const message = `💎 **${messageType}**\n\n💵 Amount: 50 USDT\n${details}\n🔗 [View Transaction](${tronscanLink})\n⏰ Time: ${new Date(tx.block_timestamp).toISOString()}`;
+      } else if (amount === BOOSTER_15_THRESHOLD) {
+        const message = `🚀 **Booster Activated!**\n\n💵 Amount: 15 USDT\n🎯 Bronze Booster Activated\n🔗 [View Transaction](${tronscanLink})\n⏰ Time: ${new Date(tx.block_timestamp).toISOString()}`;
         alerts.push({
-          type: messageType === "Booster Purchase Confirmed" ? "booster" : "withdrawal",
+          type: "booster",
           message,
-          amount: 50,
+          amount,
           txHash: tx.transaction_id,
         });
         broadcastMessages.push(message);
-        logger?.info("📡 [monitorTronNetwork] Detected 50 USDT withdrawal", { txHash: tx.transaction_id, type: messageType });
+        logger?.info("📡 [monitorTronNetwork] Detected 15 USDT booster", { txHash: tx.transaction_id });
+      } else if (amount === BOOSTER_30_THRESHOLD) {
+        const message = `🚀 **Booster Activated!**\n\n💵 Amount: 30 USDT\n🎯 Gold Booster Activated\n🔗 [View Transaction](${tronscanLink})\n⏰ Time: ${new Date(tx.block_timestamp).toISOString()}`;
+        alerts.push({
+          type: "booster",
+          message,
+          amount,
+          txHash: tx.transaction_id,
+        });
+        broadcastMessages.push(message);
+        logger?.info("📡 [monitorTronNetwork] Detected 30 USDT booster", { txHash: tx.transaction_id });
+      } else if (amount >= WITHDRAWAL_MIN_THRESHOLD && amount <= WITHDRAWAL_MAX_THRESHOLD) {
+        const message = `💸 **Withdrawal Alert**\n\n💵 Amount: ${amount.toFixed(2)} USDT\n💳 Withdrawal Processed\n🔗 [View Transaction](${tronscanLink})\n⏰ Time: ${new Date(tx.block_timestamp).toISOString()}`;
+        alerts.push({
+          type: "withdrawal",
+          message,
+          amount,
+          txHash: tx.transaction_id,
+        });
+        broadcastMessages.push(message);
+        logger?.info("📡 [monitorTronNetwork] Detected withdrawal", { txHash: tx.transaction_id, amount });
       }
     }
 
