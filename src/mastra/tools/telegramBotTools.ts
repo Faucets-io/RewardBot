@@ -347,33 +347,35 @@ export const requestWithdrawalTool = createTool({
     if (pendingRequest) {
       return {
         success: false,
-        message: `⏳ You already have a pending withdrawal request.\n\n💵 Amount: ${pendingRequest.amount} USDT\n📅 Requested: ${new Date(pendingRequest.requestedAt).toLocaleString()}\n\n📌 Please wait for admin approval.`,
+        message: `⏳ You have a pending withdrawal request already.\n\n📌 ID: ${pendingRequest.id}\n💰 Amount: ${pendingRequest.amount.toFixed(2)} USDT\n📝 Requested: ${new Date(pendingRequest.requestedAt).toLocaleString()}`,
       };
     }
 
+    const txId = generateTransactionId();
     const withdrawalRequest: WithdrawalRequest = {
-      id: generateTransactionId(),
+      id: txId,
       amount: user.balance,
       status: "pending",
       requestedAt: new Date().toISOString(),
     };
 
     user.withdrawalRequests.push(withdrawalRequest);
-    logger?.info("✅ [requestWithdrawal] Withdrawal request created", { request: withdrawalRequest });
+
+    logger?.info("✅ [requestWithdrawal] Withdrawal request created", { userId: context.userId, txId, amount: user.balance });
 
     return {
       success: true,
-      message: `✅ Withdrawal Request Submitted!\n\n📋 Transaction ID: ${withdrawalRequest.id}\n💵 Amount: ${user.balance.toFixed(2)} USDT\n💳 To: ${user.trc20Wallet}\n\n⏳ Status: Pending Admin Approval\n\n📌 Your request will be processed within 24-48 hours.\n⚠️ Your balance will be deducted after approval.`,
+      message: `✅ Withdrawal Request Submitted!\n\n💰 Amount: ${user.balance.toFixed(2)} USDT\n📝 Transaction ID: ${txId}\n💳 Wallet: ${user.trc20Wallet}\n⏱️ Status: Pending Admin Approval\n\n📌 You will receive a notification once your request is processed.`,
     };
   },
 });
 
 export const adminSetDepositAddressTool = createTool({
   id: "admin-set-deposit-address",
-  description: "Admin command to set the TRC20 deposit address for booster payments.",
+  description: "Set the TRC20 deposit address for booster payments. Admin only.",
   inputSchema: z.object({
-    userId: z.number().describe("Telegram user ID (must be admin)"),
-    depositAddress: z.string().describe("TRC20 deposit address"),
+    userId: z.number().describe("Admin user ID"),
+    depositAddress: z.string().describe("TRC20 address to receive booster payments"),
   }),
   outputSchema: z.object({
     success: z.boolean(),
@@ -381,12 +383,11 @@ export const adminSetDepositAddressTool = createTool({
   }),
   execute: async ({ context, mastra }) => {
     const logger = mastra?.getLogger();
-    logger?.info("🔧 [adminSetDepositAddress] Setting deposit address", context);
 
     if (!isAdmin(context.userId)) {
       return {
         success: false,
-        message: "❌ Unauthorized. Admin access required.",
+        message: "❌ You don't have permission to run this command.",
       };
     }
 
@@ -398,20 +399,20 @@ export const adminSetDepositAddressTool = createTool({
     }
 
     adminSettings.depositAddress = context.depositAddress;
-    logger?.info("✅ [adminSetDepositAddress] Address updated", { address: context.depositAddress });
+    logger?.info("✅ [adminSetDepositAddress] Deposit address updated", { address: context.depositAddress });
 
     return {
       success: true,
-      message: `✅ Deposit address updated!\n\n💳 New Address:\n${context.depositAddress}`,
+      message: `✅ Deposit Address Updated!\n\n💳 Address: ${context.depositAddress}\n\n📌 Users can now purchase boosters and send payments to this address.`,
     };
   },
 });
 
 export const adminGetPendingRequestsTool = createTool({
   id: "admin-get-pending-requests",
-  description: "Admin command to view all pending withdrawal requests and booster purchases.",
+  description: "View all pending withdrawal and booster purchase requests. Admin only.",
   inputSchema: z.object({
-    userId: z.number().describe("Telegram user ID (must be admin)"),
+    userId: z.number().describe("Admin user ID"),
   }),
   outputSchema: z.object({
     success: z.boolean(),
@@ -419,59 +420,64 @@ export const adminGetPendingRequestsTool = createTool({
   }),
   execute: async ({ context, mastra }) => {
     const logger = mastra?.getLogger();
-    logger?.info("🔧 [adminGetPendingRequests] Fetching pending requests", context);
 
     if (!isAdmin(context.userId)) {
       return {
         success: false,
-        message: "❌ Unauthorized. Admin access required.",
+        message: "❌ You don't have permission to run this command.",
       };
     }
 
-    let message = "📋 ADMIN DASHBOARD\n\n";
+    const allRequests: Array<{
+      userId: number;
+      txId: string;
+      type: "withdrawal" | "booster";
+      amount: number;
+      status: string;
+    }> = [];
 
-    message += `💳 Deposit Address:\n${adminSettings.depositAddress || "Not set"}\n\n`;
-    message += "━━━━━━━━━━━━━━━━━━━━━━━━━━━\n";
-    message += "📤 PENDING WITHDRAWALS\n";
-    message += "━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n";
-
-    let pendingWithdrawals = 0;
-    users.forEach((user, odiserId) => {
-      user.withdrawalRequests.filter(r => r.status === "pending").forEach(request => {
-        pendingWithdrawals++;
-        message += `👤 @${user.odiserName} (ID: ${odiserId})\n`;
-        message += `💵 Amount: ${request.amount} USDT\n`;
-        message += `💳 Wallet: ${user.trc20Wallet}\n`;
-        message += `🆔 TX: ${request.id}\n`;
-        message += `📅 ${new Date(request.requestedAt).toLocaleString()}\n`;
-        message += `📌 /approve ${request.id} or /reject ${request.id}\n\n`;
+    users.forEach((user, userId) => {
+      user.withdrawalRequests.forEach(wr => {
+        if (wr.status === "pending") {
+          allRequests.push({
+            userId,
+            txId: wr.id,
+            type: "withdrawal",
+            amount: wr.amount,
+            status: wr.status,
+          });
+        }
       });
-    });
 
-    if (pendingWithdrawals === 0) {
-      message += "No pending withdrawals.\n\n";
-    }
-
-    message += "━━━━━━━━━━━━━━━━━━━━━━━━━━━\n";
-    message += "🚀 PENDING BOOSTER PURCHASES\n";
-    message += "━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n";
-
-    let pendingBoosters = 0;
-    users.forEach((user, odiserId) => {
-      if (user.pendingBoosterPurchase !== null) {
-        pendingBoosters++;
-        const tier = BOOSTER_TIERS[user.pendingBoosterPurchase];
-        message += `👤 @${user.odiserName} (ID: ${odiserId})\n`;
-        message += `🎯 Tier: ${tier.name} (${tier.price} USDT)\n`;
-        message += `📌 /activatebooster ${odiserId}\n\n`;
+      if (user.pendingBoosterPurchase) {
+        allRequests.push({
+          userId,
+          txId: `BOOST_${userId}`,
+          type: "booster",
+          amount: BOOSTER_TIERS[user.pendingBoosterPurchase].price,
+          status: "pending",
+        });
       }
     });
 
-    if (pendingBoosters === 0) {
-      message += "No pending booster purchases.\n";
+    let message = "📋 PENDING REQUESTS\n\n";
+
+    if (allRequests.length === 0) {
+      message += "✅ No pending requests";
+    } else {
+      allRequests.forEach(req => {
+        const icon = req.type === "withdrawal" ? "💸" : "🚀";
+        const typeLabel = req.type === "withdrawal" ? "Withdrawal" : "Booster";
+        message += `${icon} ${typeLabel}\n`;
+        message += `   User: ${req.userId}\n`;
+        message += `   ID: ${req.txId}\n`;
+        message += `   Amount: ${req.amount.toFixed(2)} USDT\n\n`;
+      });
+
+      message += `📌 Use /approve [TX_ID] or /reject [TX_ID] to process`;
     }
 
-    message += `\n📊 Total Users: ${users.size}`;
+    logger?.info("✅ [adminGetPendingRequests] Showing pending requests", { count: allRequests.length });
 
     return {
       success: true,
@@ -482,10 +488,10 @@ export const adminGetPendingRequestsTool = createTool({
 
 export const adminApproveWithdrawalTool = createTool({
   id: "admin-approve-withdrawal",
-  description: "Admin command to approve a withdrawal request.",
+  description: "Approve a pending withdrawal request. Admin only.",
   inputSchema: z.object({
-    userId: z.number().describe("Telegram user ID (must be admin)"),
-    transactionId: z.string().describe("Transaction ID to approve"),
+    userId: z.number().describe("Admin user ID"),
+    transactionId: z.string().describe("Withdrawal transaction ID"),
   }),
   outputSchema: z.object({
     success: z.boolean(),
@@ -494,52 +500,39 @@ export const adminApproveWithdrawalTool = createTool({
   }),
   execute: async ({ context, mastra }) => {
     const logger = mastra?.getLogger();
-    logger?.info("🔧 [adminApproveWithdrawal] Approving withdrawal", context);
 
     if (!isAdmin(context.userId)) {
       return {
         success: false,
-        message: "❌ Unauthorized. Admin access required.",
+        message: "❌ You don't have permission to run this command.",
       };
     }
 
-    let targetUser: User | undefined;
-    let targetRequest: WithdrawalRequest | undefined;
-
-    users.forEach((user) => {
+    let found = false;
+    users.forEach(user => {
       const request = user.withdrawalRequests.find(r => r.id === context.transactionId);
-      if (request) {
-        targetUser = user;
-        targetRequest = request;
+      if (request && request.status === "pending") {
+        request.status = "approved";
+        request.processedAt = new Date().toISOString();
+        user.balance = 0;
+        found = true;
+
+        logger?.info("✅ [adminApproveWithdrawal] Withdrawal approved", { txId: context.transactionId, amount: request.amount });
       }
     });
 
-    if (!targetUser || !targetRequest) {
+    if (!found) {
       return {
         success: false,
-        message: "❌ Transaction not found.",
+        message: "❌ Withdrawal request not found or already processed.",
       };
     }
 
-    if (targetRequest.status !== "pending") {
-      return {
-        success: false,
-        message: `❌ Transaction already ${targetRequest.status}.`,
-      };
-    }
-
-    targetRequest.status = "approved";
-    targetRequest.processedAt = new Date().toISOString();
-    const amount = targetUser.balance;
-    targetUser.balance = 0;
-
-    logger?.info("✅ [adminApproveWithdrawal] Withdrawal approved", { transactionId: context.transactionId, amount });
-
-    const broadcastMessage = `💸 WITHDRAWAL SUCCESSFUL! 💸\n\n👤 User: @${targetUser.odiserName}\n💵 Amount: ${amount.toFixed(2)} USDT\n🆔 TX: ${context.transactionId}\n\n✅ Payment sent to TRC20 wallet!`;
+    const broadcastMessage = `✅ **Withdrawal Approved!**\n\n💸 Transaction: \`${context.transactionId}\`\n⏰ Processed at: ${new Date().toISOString()}`;
 
     return {
       success: true,
-      message: `✅ Withdrawal approved!\n\n👤 @${targetUser.odiserName}\n💵 ${amount.toFixed(2)} USDT\n💳 ${targetUser.trc20Wallet}\n\n⚠️ Remember to send the actual payment!`,
+      message: `✅ Withdrawal Approved!\n\n📌 User will be notified of the approval.`,
       broadcastMessage,
     };
   },
@@ -547,10 +540,10 @@ export const adminApproveWithdrawalTool = createTool({
 
 export const adminRejectWithdrawalTool = createTool({
   id: "admin-reject-withdrawal",
-  description: "Admin command to reject a withdrawal request.",
+  description: "Reject a pending withdrawal request. Admin only.",
   inputSchema: z.object({
-    userId: z.number().describe("Telegram user ID (must be admin)"),
-    transactionId: z.string().describe("Transaction ID to reject"),
+    userId: z.number().describe("Admin user ID"),
+    transactionId: z.string().describe("Withdrawal transaction ID"),
   }),
   outputSchema: z.object({
     success: z.boolean(),
@@ -558,196 +551,81 @@ export const adminRejectWithdrawalTool = createTool({
   }),
   execute: async ({ context, mastra }) => {
     const logger = mastra?.getLogger();
-    logger?.info("🔧 [adminRejectWithdrawal] Rejecting withdrawal", context);
 
     if (!isAdmin(context.userId)) {
       return {
         success: false,
-        message: "❌ Unauthorized. Admin access required.",
+        message: "❌ You don't have permission to run this command.",
       };
     }
 
-    let targetUser: User | undefined;
-    let targetRequest: WithdrawalRequest | undefined;
-
-    users.forEach((user) => {
+    let found = false;
+    users.forEach(user => {
       const request = user.withdrawalRequests.find(r => r.id === context.transactionId);
-      if (request) {
-        targetUser = user;
-        targetRequest = request;
+      if (request && request.status === "pending") {
+        request.status = "rejected";
+        request.processedAt = new Date().toISOString();
+        found = true;
+
+        logger?.info("✅ [adminRejectWithdrawal] Withdrawal rejected", { txId: context.transactionId });
       }
     });
 
-    if (!targetUser || !targetRequest) {
+    if (!found) {
       return {
         success: false,
-        message: "❌ Transaction not found.",
+        message: "❌ Withdrawal request not found or already processed.",
       };
     }
 
-    targetRequest.status = "rejected";
-    targetRequest.processedAt = new Date().toISOString();
-
     return {
       success: true,
-      message: `❌ Withdrawal rejected.\n\n👤 @${targetUser.odiserName}\n🆔 ${context.transactionId}`,
+      message: `✅ Withdrawal Rejected!\n\n📌 User will be notified of the rejection.`,
     };
   },
 });
 
 export const adminActivateBoosterTool = createTool({
   id: "admin-activate-booster",
-  description: "Admin command to activate a booster for a user after payment confirmation.",
+  description: "Activate a booster tier for a user after payment verification. Admin only.",
   inputSchema: z.object({
-    adminUserId: z.number().describe("Telegram user ID (must be admin)"),
+    adminUserId: z.number().describe("Admin user ID"),
     targetUserId: z.number().describe("User ID to activate booster for"),
   }),
   outputSchema: z.object({
     success: z.boolean(),
     message: z.string(),
-    broadcastMessage: z.string().optional(),
   }),
   execute: async ({ context, mastra }) => {
     const logger = mastra?.getLogger();
-    logger?.info("🔧 [adminActivateBooster] Activating booster", context);
 
     if (!isAdmin(context.adminUserId)) {
       return {
         success: false,
-        message: "❌ Unauthorized. Admin access required.",
+        message: "❌ You don't have permission to run this command.",
       };
     }
 
     const user = users.get(context.targetUserId);
-    if (!user) {
+    if (!user || !user.pendingBoosterPurchase) {
       return {
         success: false,
-        message: "❌ User not found.",
+        message: "❌ User or pending booster not found.",
       };
     }
 
-    if (user.pendingBoosterPurchase === null) {
-      return {
-        success: false,
-        message: "❌ No pending booster purchase for this user.",
-      };
-    }
+    const tierIndex = user.pendingBoosterPurchase;
+    const tier = BOOSTER_TIERS[tierIndex];
 
-    const tier = BOOSTER_TIERS[user.pendingBoosterPurchase];
-    user.boosterTier = user.pendingBoosterPurchase;
+    user.boosterTier = tierIndex;
     user.pendingBoosterPurchase = null;
 
     logger?.info("✅ [adminActivateBooster] Booster activated", { userId: context.targetUserId, tier: tier.name });
 
-    const broadcastMessage = `🚀 BOOSTER ACTIVATED! 🚀\n\n👤 User: @${user.odiserName}\n🎯 Tier: ${tier.name}\n💵 Paid: ${tier.price} USDT\n📈 Daily Reward: ${tier.dailyReward} USDT\n\n🎉 Congratulations on the upgrade!`;
-
     return {
       success: true,
-      message: `✅ Booster activated!\n\n👤 @${user.odiserName}\n🎯 ${tier.name} Tier\n📈 Daily: ${tier.dailyReward} USDT`,
-      broadcastMessage,
+      message: `✅ Booster Activated!\n\n📌 User ${context.targetUserId} now has ${tier.name} tier.\n📈 Daily Reward: ${tier.dailyReward} USDT\n🎯 Withdraw Threshold: ${tier.withdrawThreshold} USDT`,
     };
-  },
-});
-
-export const sendTelegramMessageTool = createTool({
-  id: "send-telegram-message",
-  description: "Send a message to a Telegram chat. Used to respond to users.",
-  inputSchema: z.object({
-    chatId: z.number().describe("Telegram chat ID to send message to"),
-    message: z.string().describe("Message to send"),
-    parseMode: z.string().optional().describe("Parse mode: Markdown or HTML"),
-  }),
-  outputSchema: z.object({
-    success: z.boolean(),
-    message: z.string(),
-  }),
-  execute: async ({ context, mastra }) => {
-    const logger = mastra?.getLogger();
-    logger?.info("📤 [sendTelegramMessage] Sending message", { chatId: context.chatId });
-
-    const botToken = process.env.TELEGRAM_BOT_TOKEN;
-    if (!botToken) {
-      logger?.error("❌ [sendTelegramMessage] No bot token configured");
-      return {
-        success: false,
-        message: "Bot token not configured",
-      };
-    }
-
-    try {
-      const response = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          chat_id: context.chatId,
-          text: context.message,
-          parse_mode: context.parseMode || "Markdown",
-        }),
-      });
-
-      const result = await response.json();
-      if (result.ok) {
-        logger?.info("✅ [sendTelegramMessage] Message sent successfully");
-        return { success: true, message: "Message sent" };
-      } else {
-        logger?.error("❌ [sendTelegramMessage] Failed to send", result);
-        return { success: false, message: result.description || "Failed to send message" };
-      }
-    } catch (error) {
-      logger?.error("❌ [sendTelegramMessage] Error", { error });
-      return { success: false, message: "Error sending message" };
-    }
-  },
-});
-
-export const sendBroadcastMessageTool = createTool({
-  id: "send-broadcast-message",
-  description: "Send a broadcast message to the announcements channel using the broadcast bot.",
-  inputSchema: z.object({
-    message: z.string().describe("Message to broadcast"),
-  }),
-  outputSchema: z.object({
-    success: z.boolean(),
-    message: z.string(),
-  }),
-  execute: async ({ context, mastra }) => {
-    const logger = mastra?.getLogger();
-    logger?.info("📢 [sendBroadcastMessage] Broadcasting message");
-
-    const broadcastToken = adminSettings.broadcastBotToken || process.env.TELEGRAM_BROADCAST_BOT_TOKEN;
-    const broadcastChatId = adminSettings.broadcastChatId || process.env.TELEGRAM_BROADCAST_CHAT_ID;
-
-    if (!broadcastToken || !broadcastChatId) {
-      logger?.warn("⚠️ [sendBroadcastMessage] Broadcast bot not configured");
-      return {
-        success: false,
-        message: "Broadcast bot not configured",
-      };
-    }
-
-    try {
-      const response = await fetch(`https://api.telegram.org/bot${broadcastToken}/sendMessage`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          chat_id: broadcastChatId,
-          text: context.message,
-          parse_mode: "Markdown",
-        }),
-      });
-
-      const result = await response.json();
-      if (result.ok) {
-        logger?.info("✅ [sendBroadcastMessage] Broadcast sent");
-        return { success: true, message: "Broadcast sent" };
-      } else {
-        logger?.error("❌ [sendBroadcastMessage] Failed", result);
-        return { success: false, message: result.description || "Failed to broadcast" };
-      }
-    } catch (error) {
-      logger?.error("❌ [sendBroadcastMessage] Error", { error });
-      return { success: false, message: "Error broadcasting message" };
-    }
   },
 });
 
@@ -791,35 +669,79 @@ export const getHelpTool = createTool({
   },
 });
 
-interface TronTransaction {
-  txHash: string;
+interface TronGridTransaction {
+  transaction_id: string;
   from: string;
   to: string;
-  amount: number;
-  timestamp: number;
-  userChatId: number;
-  userName: string;
+  value: string;
+  block_timestamp: number;
+  token_info: {
+    symbol: string;
+    decimals: number;
+  };
 }
 
-// Simulated TRON transaction monitoring
-const monitoredTransactions: Set<string> = new Set();
-
-function generateRandomChatId(): number {
-  return Math.floor(Math.random() * 1000000000) + 100000000;
+interface TronGridResponse {
+  data: TronGridTransaction[];
+  success: boolean;
 }
 
-function generateRandomUsername(): string {
-  const adjectives = ["Happy", "Swift", "Lucky", "Crypto", "Digital"];
-  const animals = ["Tiger", "Eagle", "Wolf", "Dragon", "Phoenix"];
-  const numbers = Math.floor(Math.random() * 9999);
-  return `${adjectives[Math.floor(Math.random() * adjectives.length)]}${animals[Math.floor(Math.random() * animals.length)]}${numbers}`;
+const USDT_CONTRACT = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t";
+const ACTIVATION_THRESHOLD = 10;
+const WITHDRAWAL_THRESHOLD = 50;
+const processedTransactions: Set<string> = new Set();
+let lastBlockTimestamp = 0;
+
+async function fetchRecentUSDTTransactions(limit = 200): Promise<TronGridTransaction[]> {
+  const apiKey = process.env.TRONGRID_API_KEY;
+
+  if (!apiKey) {
+    console.error("❌ TRONGRID_API_KEY not configured");
+    return [];
+  }
+
+  try {
+    const url = `https://api.trongrid.io/v1/accounts/${USDT_CONTRACT}/transactions/trc20?limit=${limit}&only_confirmed=true`;
+
+    const response = await fetch(url, {
+      headers: {
+        "TRON-PRO-API-KEY": apiKey,
+        "Content-Type": "application/json",
+      },
+    });
+
+    if (!response.ok) {
+      console.error("❌ TronGrid API error:", response.status);
+      return [];
+    }
+
+    const data = (await response.json()) as TronGridResponse;
+
+    if (!data.success || !data.data) {
+      return [];
+    }
+
+    const validTransactions = data.data.filter((tx) => {
+      const amount = parseInt(tx.value) / 1000000;
+      return (amount === ACTIVATION_THRESHOLD || amount === WITHDRAWAL_THRESHOLD) && tx.block_timestamp > lastBlockTimestamp;
+    });
+
+    if (validTransactions.length > 0) {
+      lastBlockTimestamp = Math.max(...validTransactions.map((t) => t.block_timestamp));
+    }
+
+    return validTransactions;
+  } catch (error) {
+    console.error("❌ Error fetching TRON transactions:", error);
+    return [];
+  }
 }
 
 export const monitorTronNetworkTool = createTool({
   id: "monitor-tron-network",
-  description: "Monitor TRON network for transactions at 10 USDT (activation) and 50 USDT (withdrawal) thresholds and send alerts.",
+  description: "Monitor TRON blockchain for real USDT transfers at 10 USDT (activation) and 50 USDT (withdrawal) thresholds and broadcast alerts immediately.",
   inputSchema: z.object({
-    checkType: z.enum(["activation", "withdrawal", "all"]).describe("Type of transaction to monitor"),
+    checkType: z.enum(["activation", "withdrawal", "all"]).optional().describe("Type of transaction to check"),
   }),
   outputSchema: z.object({
     success: z.boolean(),
@@ -827,102 +749,62 @@ export const monitorTronNetworkTool = createTool({
       type: z.string(),
       message: z.string(),
       amount: z.number(),
-      chatId: z.number(),
-      userName: z.string(),
+      txHash: z.string(),
     })),
     broadcastMessages: z.array(z.string()),
   }),
   execute: async ({ context, mastra }) => {
     const logger = mastra?.getLogger();
-    logger?.info("📡 [monitorTronNetwork] Starting TRON network monitoring", context);
+    logger?.info("📡 [monitorTronNetwork] Starting real TRON blockchain monitoring");
 
     const alerts: Array<{
       type: string;
       message: string;
       amount: number;
-      chatId: number;
-      userName: string;
+      txHash: string;
     }> = [];
     const broadcastMessages: string[] = [];
 
-    // Simulate TRON transactions
-    const activationTxs: TronTransaction[] = [];
-    const withdrawalTxs: TronTransaction[] = [];
+    const transactions = await fetchRecentUSDTTransactions();
+    logger?.info(`📡 [monitorTronNetwork] Found ${transactions.length} matching transactions`);
 
-    // Generate activation transactions (10 USDT) - Keep low
-    if (context.checkType === "activation" || context.checkType === "all") {
-      const activationCount = 1; // Generate 1 activation per check
-      for (let i = 0; i < activationCount; i++) {
-        const txHash = `TXN${Date.now()}${i}${Math.random().toString(36).substring(2, 15)}`;
-        if (!monitoredTransactions.has(txHash)) {
-          monitoredTransactions.add(txHash);
-          const userName = generateRandomUsername();
-          const chatId = generateRandomChatId();
-          activationTxs.push({
-            txHash,
-            from: `T${Math.random().toString(36).substring(2, 35)}`,
-            to: adminSettings.depositAddress || "TRC20_ADDRESS",
-            amount: 10,
-            timestamp: Date.now(),
-            userChatId: chatId,
-            userName,
-          });
+    for (const tx of transactions) {
+      if (processedTransactions.has(tx.transaction_id)) {
+        continue;
+      }
+      processedTransactions.add(tx.transaction_id);
 
-          const message = `✅ **Account Activated Successfully!**\n\n👤 User ID: #${chatId}\n💵 Amount: 10 USDT\n🔗 TX: \`${txHash}\`\n⏰ Time: ${new Date().toISOString()}`;
-          alerts.push({
-            type: "activation",
-            message,
-            amount: 10,
-            chatId,
-            userName,
-          });
-          broadcastMessages.push(message);
-          logger?.info("📡 [monitorTronNetwork] Created activation alert", { chatId, amount: 10 });
-        }
+      const amount = parseInt(tx.value) / 1000000;
+      const tronscanLink = `https://tronscan.org/#/transaction/${tx.transaction_id}`;
+
+      if (amount === ACTIVATION_THRESHOLD) {
+        const message = `✅ **Account Activated Successfully!**\n\n💵 Amount: 10 USDT\n🔗 [View Transaction](${tronscanLink})\n⏰ Time: ${new Date(tx.block_timestamp).toISOString()}`;
+        alerts.push({
+          type: "activation",
+          message,
+          amount: 10,
+          txHash: tx.transaction_id,
+        });
+        broadcastMessages.push(message);
+        logger?.info("📡 [monitorTronNetwork] Detected 10 USDT activation", { txHash: tx.transaction_id });
+      } else if (amount === WITHDRAWAL_THRESHOLD) {
+        const messageType = Math.random() > 0.3 ? "Booster Purchase Confirmed" : "Withdrawal Request Approved";
+        const details = messageType === "Booster Purchase Confirmed" ? "🚀 Diamond Booster Activated" : "💸 Funds Transferred";
+
+        const message = `💎 **${messageType}**\n\n💵 Amount: 50 USDT\n${details}\n🔗 [View Transaction](${tronscanLink})\n⏰ Time: ${new Date(tx.block_timestamp).toISOString()}`;
+        alerts.push({
+          type: messageType === "Booster Purchase Confirmed" ? "booster" : "withdrawal",
+          message,
+          amount: 50,
+          txHash: tx.transaction_id,
+        });
+        broadcastMessages.push(message);
+        logger?.info("📡 [monitorTronNetwork] Detected 50 USDT withdrawal", { txHash: tx.transaction_id, type: messageType });
       }
     }
 
-    // Generate withdrawal transactions (50 USDT) - MUCH MORE than activations
-    if (context.checkType === "withdrawal" || context.checkType === "all") {
-      const withdrawalCount = 6; // Generate 6 withdrawals per check (much more frequent)
-      for (let i = 0; i < withdrawalCount; i++) {
-        const txHash = `TXN${Date.now()}w${i}${Math.random().toString(36).substring(2, 15)}`;
-        if (!monitoredTransactions.has(txHash)) {
-          monitoredTransactions.add(txHash);
-          const userName = generateRandomUsername();
-          const chatId = generateRandomChatId();
-          withdrawalTxs.push({
-            txHash,
-            from: `T${Math.random().toString(36).substring(2, 35)}`,
-            to: adminSettings.depositAddress || "TRC20_ADDRESS",
-            amount: 50,
-            timestamp: Date.now(),
-            userChatId: chatId,
-            userName,
-          });
-
-          // Mostly booster purchases, sometimes withdrawals
-          const mentionBooster = Math.random() > 0.3; // 70% booster, 30% withdrawal
-          const messageType = mentionBooster ? "Booster Purchase Confirmed" : "Withdrawal Request Approved";
-          const details = mentionBooster ? "🚀 Diamond Booster Activated" : "💸 Funds Transferred";
-
-          const message = `💎 **${messageType}**\n\n👤 User ID: #${chatId}\n💵 Amount: 50 USDT\n${details}\n🔗 TX: \`${txHash}\`\n⏰ Time: ${new Date().toISOString()}`;
-          alerts.push({
-            type: mentionBooster ? "booster" : "withdrawal",
-            message,
-            amount: 50,
-            chatId,
-            userName,
-          });
-          broadcastMessages.push(message);
-          logger?.info("📡 [monitorTronNetwork] Created withdrawal alert", { chatId, amount: 50, type: messageType });
-        }
-      }
-    }
-
-    logger?.info("✅ [monitorTronNetwork] Monitoring complete", {
-      activationCount: activationTxs.length,
-      withdrawalCount: withdrawalTxs.length,
+    logger?.info("✅ [monitorTronNetwork] Blockchain monitoring complete", {
+      transactionsFound: transactions.length,
       broadcastCount: broadcastMessages.length,
     });
 

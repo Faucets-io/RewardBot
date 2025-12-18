@@ -76,7 +76,7 @@ import { setupTelegramWebhook } from "./webhookSetup";
 // REGISTER CRON TRIGGERS (before mastra initialization)
 // ======================================================================
 registerCronTrigger({
-  cronExpression: "*/5 * * * *", // Every 5 minutes - monitor TRON network
+  cronExpression: "* * * * *", // Every minute - real-time TRON blockchain monitoring
   workflow: tronMonitoringWorkflow,
 });
 // ======================================================================
