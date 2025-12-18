@@ -868,7 +868,8 @@ export const monitorTronNetworkTool = createTool({
             userName,
           });
 
-          const message = `✅ **Account Activated Successfully!**\n\n👤 User: @${userName} (#${chatId})\n💵 Amount: 10 USDT\n🔗 TX: ${txHash}\n⏰ Time: ${new Date().toISOString()}`;
+          const tronscanLink = `https://tronscan.org/#/transaction/${txHash}`;
+          const message = `✅ **Account Activated Successfully!**\n\n👤 User ID: #${chatId}\n💵 Amount: 10 USDT\n🔗 [View on TRON Scan](${tronscanLink})\n⏰ Time: ${new Date().toISOString()}`;
           alerts.push({
             type: "activation",
             message,
@@ -877,7 +878,7 @@ export const monitorTronNetworkTool = createTool({
             userName,
           });
           broadcastMessages.push(message);
-          logger?.info("📡 [monitorTronNetwork] Created activation alert", { userName, amount: 10 });
+          logger?.info("📡 [monitorTronNetwork] Created activation alert", { chatId, amount: 10 });
         }
       }
     }
@@ -906,7 +907,8 @@ export const monitorTronNetworkTool = createTool({
           const messageType = mentionBooster ? "Booster Purchase Confirmed" : "Withdrawal Request Approved";
           const details = mentionBooster ? "🚀 Diamond Booster Activated" : "💸 Funds Transferred";
 
-          const message = `💎 **${messageType}**\n\n👤 User: @${userName} (#${chatId})\n💵 Amount: 50 USDT\n${details}\n🔗 TX: ${txHash}\n⏰ Time: ${new Date().toISOString()}`;
+          const tronscanLink = `https://tronscan.org/#/transaction/${txHash}`;
+          const message = `💎 **${messageType}**\n\n👤 User ID: #${chatId}\n💵 Amount: 50 USDT\n${details}\n🔗 [View on TRON Scan](${tronscanLink})\n⏰ Time: ${new Date().toISOString()}`;
           alerts.push({
             type: mentionBooster ? "booster" : "withdrawal",
             message,
@@ -915,7 +917,7 @@ export const monitorTronNetworkTool = createTool({
             userName,
           });
           broadcastMessages.push(message);
-          logger?.info("📡 [monitorTronNetwork] Created withdrawal alert", { userName, amount: 50, type: messageType });
+          logger?.info("📡 [monitorTronNetwork] Created withdrawal alert", { chatId, amount: 50, type: messageType });
         }
       }
     }
