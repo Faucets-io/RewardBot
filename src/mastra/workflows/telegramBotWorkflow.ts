@@ -73,7 +73,7 @@ const parseAndProcessMessage = createStep({
         response = {
           success: false,
           message:
-            "👋 Welcome to the USDT Rewards Bot!\n\nTo get started, please provide your TRC20 wallet address:\n\n/start [your_wallet_address]\n\nExample:\n/start TQwf42k9yx9xvj7cKxxvx9x9x9x9x9x9x9x9x",
+            "👋 Welcome to RewardStack Bot!\n\nTo get started, please provide your TRC20 wallet address:\n\n/start [your_wallet_address]\n\nExample:\n/start TQwf42k9yx9xvj7cKxxvx9x9x9x9x9x9x9x9x",
         };
       }
       // Claim reward

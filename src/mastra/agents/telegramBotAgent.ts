@@ -25,10 +25,10 @@ const openai = createOpenAI({
 });
 
 export const telegramBotAgent = new Agent({
-  name: "Telegram USDT Rewards Bot",
+  name: "RewardStack Bot",
 
   instructions: `
-You are a Telegram bot that manages a USDT rewards system. You help users:
+You are RewardStack Bot - a Telegram bot that manages a USDT rewards system. You help users:
 - Register with their TRC20 wallet address
 - Claim daily USDT rewards
 - Purchase boosters to increase daily rewards

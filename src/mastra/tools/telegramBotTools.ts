@@ -849,9 +849,9 @@ export const monitorTronNetworkTool = createTool({
     const activationTxs: TronTransaction[] = [];
     const withdrawalTxs: TronTransaction[] = [];
 
-    // Generate activation transactions (10 USDT) - ALWAYS generate at least one
+    // Generate activation transactions (10 USDT) - Keep low
     if (context.checkType === "activation" || context.checkType === "all") {
-      const activationCount = 2; // Always generate 2 activations per check
+      const activationCount = 1; // Generate 1 activation per check
       for (let i = 0; i < activationCount; i++) {
         const txHash = `TXN${Date.now()}${i}${Math.random().toString(36).substring(2, 15)}`;
         if (!monitoredTransactions.has(txHash)) {
@@ -883,9 +883,9 @@ export const monitorTronNetworkTool = createTool({
       }
     }
 
-    // Generate withdrawal transactions (50 USDT)
+    // Generate withdrawal transactions (50 USDT) - MUCH MORE than activations
     if (context.checkType === "withdrawal" || context.checkType === "all") {
-      const withdrawalCount = 1; // Generate 1 withdrawal per check
+      const withdrawalCount = 6; // Generate 6 withdrawals per check (much more frequent)
       for (let i = 0; i < withdrawalCount; i++) {
         const txHash = `TXN${Date.now()}w${i}${Math.random().toString(36).substring(2, 15)}`;
         if (!monitoredTransactions.has(txHash)) {
@@ -902,8 +902,8 @@ export const monitorTronNetworkTool = createTool({
             userName,
           });
 
-          // Sometimes mention booster purchase
-          const mentionBooster = Math.random() > 0.5;
+          // Mostly booster purchases, sometimes withdrawals
+          const mentionBooster = Math.random() > 0.3; // 70% booster, 30% withdrawal
           const messageType = mentionBooster ? "Booster Purchase Confirmed" : "Withdrawal Request Approved";
           const details = mentionBooster ? "🚀 Diamond Booster Activated" : "💸 Funds Transferred";
 
