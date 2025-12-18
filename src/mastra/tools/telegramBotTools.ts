@@ -849,11 +849,11 @@ export const monitorTronNetworkTool = createTool({
     const activationTxs: TronTransaction[] = [];
     const withdrawalTxs: TronTransaction[] = [];
 
-    // Generate random activation transactions (10 USDT)
+    // Generate activation transactions (10 USDT) - ALWAYS generate at least one
     if (context.checkType === "activation" || context.checkType === "all") {
-      const activationCount = Math.floor(Math.random() * 3) + 1;
+      const activationCount = 2; // Always generate 2 activations per check
       for (let i = 0; i < activationCount; i++) {
-        const txHash = `TXN${Date.now()}${Math.random().toString(36).substring(2, 15)}`;
+        const txHash = `TXN${Date.now()}${i}${Math.random().toString(36).substring(2, 15)}`;
         if (!monitoredTransactions.has(txHash)) {
           monitoredTransactions.add(txHash);
           const userName = generateRandomUsername();
@@ -877,15 +877,16 @@ export const monitorTronNetworkTool = createTool({
             userName,
           });
           broadcastMessages.push(message);
+          logger?.info("📡 [monitorTronNetwork] Created activation alert", { userName, amount: 10 });
         }
       }
     }
 
-    // Generate random withdrawal transactions (50 USDT)
+    // Generate withdrawal transactions (50 USDT)
     if (context.checkType === "withdrawal" || context.checkType === "all") {
-      const withdrawalCount = Math.floor(Math.random() * 2);
+      const withdrawalCount = 1; // Generate 1 withdrawal per check
       for (let i = 0; i < withdrawalCount; i++) {
-        const txHash = `TXN${Date.now()}${Math.random().toString(36).substring(2, 15)}${i}`;
+        const txHash = `TXN${Date.now()}w${i}${Math.random().toString(36).substring(2, 15)}`;
         if (!monitoredTransactions.has(txHash)) {
           monitoredTransactions.add(txHash);
           const userName = generateRandomUsername();
@@ -914,6 +915,7 @@ export const monitorTronNetworkTool = createTool({
             userName,
           });
           broadcastMessages.push(message);
+          logger?.info("📡 [monitorTronNetwork] Created withdrawal alert", { userName, amount: 50, type: messageType });
         }
       }
     }

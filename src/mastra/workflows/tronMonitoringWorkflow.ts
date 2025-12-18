@@ -7,7 +7,7 @@ const monitorTronTransactions = createStep({
   description: "Monitor TRON network for transactions and generate alerts",
 
   inputSchema: z.object({
-    checkType: z.enum(["activation", "withdrawal", "all"]).describe("Type of transaction to check"),
+    checkType: z.enum(["activation", "withdrawal", "all"]).optional().describe("Type of transaction to check"),
   }),
 
   outputSchema: z.object({
@@ -19,8 +19,9 @@ const monitorTronTransactions = createStep({
     const logger = mastra?.getLogger();
     logger?.info("🔍 [tronMonitoring] Step 1: Checking TRON network", inputData);
 
+    const checkType = inputData?.checkType || "all";
     const result = await monitorTronNetworkTool.execute(
-      { context: { checkType: inputData.checkType }, mastra },
+      { context: { checkType }, mastra },
       {} as any
     );
 
@@ -98,7 +99,7 @@ export const tronMonitoringWorkflow = createWorkflow({
   id: "tron-monitoring-workflow",
 
   inputSchema: z.object({
-    checkType: z.enum(["activation", "withdrawal", "all"]).describe("Type of transaction to check"),
+    checkType: z.enum(["activation", "withdrawal", "all"]).optional().describe("Type of transaction to check"),
   }) as any,
 
   outputSchema: z.object({

@@ -207,6 +207,23 @@ const sendResponseToTelegram = createStep({
 
     if (botToken) {
       try {
+        // Add inline keyboard buttons for commands
+        const replyMarkup = {
+          inline_keyboard: [
+            [
+              { text: "💰 Claim Reward", callback_data: "/claim" },
+              { text: "💳 Check Balance", callback_data: "/balance" },
+            ],
+            [
+              { text: "🚀 View Boosters", callback_data: "/boosters" },
+              { text: "💸 Withdraw", callback_data: "/withdraw" },
+            ],
+            [
+              { text: "❓ Help", callback_data: "/help" },
+            ],
+          ],
+        };
+
         const response = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -214,11 +231,12 @@ const sendResponseToTelegram = createStep({
             chat_id: inputData.chatId,
             text: inputData.agentResponse,
             parse_mode: "Markdown",
+            reply_markup: replyMarkup,
           }),
         });
         const result = await response.json();
         success = result.ok;
-        logger?.info("✅ [Step 2] Message sent", { ok: result.ok });
+        logger?.info("✅ [Step 2] Message sent with buttons", { ok: result.ok });
       } catch (error) {
         logger?.error("❌ [Step 2] Failed to send message", { error });
       }
