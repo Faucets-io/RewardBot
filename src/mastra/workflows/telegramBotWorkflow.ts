@@ -1,6 +1,19 @@
 import { createStep, createWorkflow } from "../inngest";
 import { z } from "zod";
-import { telegramBotAgent } from "../agents/telegramBotAgent";
+import {
+  registerUserTool,
+  claimDailyRewardTool,
+  getBalanceTool,
+  getBoostersTool,
+  purchaseBoosterTool,
+  requestWithdrawalTool,
+  adminSetDepositAddressTool,
+  adminGetPendingRequestsTool,
+  adminApproveWithdrawalTool,
+  adminRejectWithdrawalTool,
+  adminActivateBoosterTool,
+  getHelpTool,
+} from "../tools/telegramBotTools";
 
 const parseAndProcessMessage = createStep({
   id: "parse-and-process-message",
@@ -29,59 +42,145 @@ const parseAndProcessMessage = createStep({
       message: inputData.message,
     });
 
+    let response: any = {
+      success: false,
+      message: "Unknown command. Use /help for available commands.",
+      broadcastMessage: undefined,
+    };
+
+    const msg = inputData.message.trim().toLowerCase();
+    const parts = msg.split(/\s+/);
+    const command = parts[0];
+
     try {
-      const prompt = `
-User ID: ${inputData.userId}
-Username: @${inputData.userName}
-Message: ${inputData.message}
-
-Process this user's request using the appropriate tool. The userId must be passed to all tools.
-`;
-
-      const response = await telegramBotAgent.generateLegacy(
-        [{ role: "user", content: prompt }],
-        {
-          resourceId: `user-${inputData.userId}`,
-          threadId: `telegram-${inputData.userId}`,
-          maxSteps: 5,
-        }
-      );
-
-      logger?.info("✅ [Step 1] Agent response generated", {
-        responseLength: response.text?.length,
-      });
-
-      let broadcastMessage: string | undefined;
-      if (response.toolResults) {
-        for (const result of response.toolResults) {
-          if (result && typeof result === "object" && "broadcastMessage" in result) {
-            broadcastMessage = (result as any).broadcastMessage;
-          }
-        }
+      // Check if registering with wallet
+      if ((command === "/start" || msg === "start") && parts.length > 1) {
+        const wallet = parts[1];
+        response = await registerUserTool.execute(
+          {
+            context: {
+              userId: inputData.userId,
+              userName: inputData.userName,
+              walletAddress: wallet,
+            },
+            mastra,
+          },
+          {} as any
+        );
+      }
+      // /start without wallet
+      else if (command === "/start" || msg === "start") {
+        response = {
+          success: false,
+          message:
+            "👋 Welcome to the USDT Rewards Bot!\n\nTo get started, please provide your TRC20 wallet address:\n\n/start [your_wallet_address]\n\nExample:\n/start TQwf42k9yx9xvj7cKxxvx9x9x9x9x9x9x9x9x",
+        };
+      }
+      // Claim reward
+      else if (command === "/claim") {
+        response = await claimDailyRewardTool.execute(
+          { context: { userId: inputData.userId }, mastra },
+          {} as any
+        );
+      }
+      // Check balance
+      else if (command === "/balance" || command === "/status") {
+        response = await getBalanceTool.execute(
+          { context: { userId: inputData.userId }, mastra },
+          {} as any
+        );
+      }
+      // View boosters
+      else if (command === "/boosters" || command === "/packages") {
+        response = await getBoostersTool.execute(
+          { context: { userId: inputData.userId }, mastra },
+          {} as any
+        );
+      }
+      // Buy booster
+      else if (command === "/buybooster" && parts.length > 1) {
+        const tier = parseInt(parts[1]);
+        response = await purchaseBoosterTool.execute(
+          { context: { userId: inputData.userId, tierNumber: tier }, mastra },
+          {} as any
+        );
+      }
+      // Request withdrawal
+      else if (command === "/withdraw") {
+        response = await requestWithdrawalTool.execute(
+          { context: { userId: inputData.userId }, mastra },
+          {} as any
+        );
+      }
+      // Help
+      else if (command === "/help") {
+        response = await getHelpTool.execute(
+          { context: { userId: inputData.userId }, mastra },
+          {} as any
+        );
+      }
+      // Admin: Set deposit address
+      else if (command === "/setaddress" && parts.length > 1) {
+        const address = parts[1];
+        response = await adminSetDepositAddressTool.execute(
+          { context: { userId: inputData.userId, depositAddress: address }, mastra },
+          {} as any
+        );
+      }
+      // Admin: Pending requests
+      else if (command === "/pending") {
+        response = await adminGetPendingRequestsTool.execute(
+          { context: { userId: inputData.userId }, mastra },
+          {} as any
+        );
+      }
+      // Admin: Approve withdrawal
+      else if (command === "/approve" && parts.length > 1) {
+        const txId = parts[1];
+        response = await adminApproveWithdrawalTool.execute(
+          { context: { userId: inputData.userId, transactionId: txId }, mastra },
+          {} as any
+        );
+      }
+      // Admin: Reject withdrawal
+      else if (command === "/reject" && parts.length > 1) {
+        const txId = parts[1];
+        response = await adminRejectWithdrawalTool.execute(
+          { context: { userId: inputData.userId, transactionId: txId }, mastra },
+          {} as any
+        );
+      }
+      // Admin: Activate booster
+      else if (command === "/activatebooster" && parts.length > 1) {
+        const targetUserId = parseInt(parts[1]);
+        response = await adminActivateBoosterTool.execute(
+          { context: { adminUserId: inputData.userId, targetUserId }, mastra },
+          {} as any
+        );
       }
 
-      return {
-        agentResponse: response.text || "Sorry, I could not process your request. Please try again.",
-        userId: inputData.userId,
-        userName: inputData.userName,
-        chatId: inputData.chatId,
-        broadcastMessage,
-      };
+      logger?.info("✅ [Step 1] Command processed", { command });
     } catch (error) {
-      logger?.error("❌ [Step 1] Error processing message", { error });
-      return {
-        agentResponse: "❌ An error occurred processing your request. Please try again.",
-        userId: inputData.userId,
-        userName: inputData.userName,
-        chatId: inputData.chatId,
+      logger?.error("❌ [Step 1] Error processing command", { error });
+      response = {
+        success: false,
+        message: "❌ An error occurred. Please try again.",
       };
     }
+
+    return {
+      agentResponse: response.message || "Error processing request",
+      userId: inputData.userId,
+      userName: inputData.userName,
+      chatId: inputData.chatId,
+      broadcastMessage: response.broadcastMessage,
+    };
   },
 });
 
 const sendResponseToTelegram = createStep({
   id: "send-response-to-telegram",
-  description: "Send the agent's response back to the user via Telegram",
+  description: "Send the response back to the user via Telegram",
 
   inputSchema: z.object({
     agentResponse: z.string(),
@@ -129,7 +228,7 @@ const sendResponseToTelegram = createStep({
       logger?.info("📢 [Step 2] Sending broadcast message");
       const broadcastToken = process.env.TELEGRAM_BROADCAST_BOT_TOKEN;
       const broadcastChatId = process.env.TELEGRAM_BROADCAST_CHAT_ID;
-      
+
       if (broadcastToken && broadcastChatId) {
         try {
           await fetch(`https://api.telegram.org/bot${broadcastToken}/sendMessage`, {
